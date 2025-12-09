@@ -1,0 +1,6 @@
+.env
+node_modules
+logs
+chrome-home
+chrome-profile
+chrome-tmp

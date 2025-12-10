@@ -18,6 +18,7 @@ Puppeteer script to post your daily Basecamp check-in answer (no API endpoint ex
 
 ## Schedule (cron example)
 ```
-0 8 * * * cd /path/to/basecamp-checkin && /usr/bin/node basecamp-checkin.js >> /var/log/basecamp-checkin.log 2>&1
+0 8 * * * cd /path/to/basecamp-checkin && /usr/bin/node basecamp-checkin.js >> "$HOME/.local/state/basecamp-checkin.log" 2>&1
 ```
+- Make sure the log directory exists first: `mkdir -p "$HOME/.local/state"`.
 - Keep `.env` in the project directory and protect it (`chmod 600 .env`).

@@ -214,9 +214,14 @@ async function login(page) {
   );
   await setInputValue(page, passwordSelector, config.password);
   await sleep(500);
-  log("Submitting login with Enter key after password.");
-  await page.keyboard.press("Enter");
-  await sleep(500);
+  const clickedSubmit = await clickFirstAvailable(
+    page,
+    ["input[type='submit'][name='commit'][value='Log in']"],
+    "login submit",
+  );
+  if (!clickedSubmit) {
+    throw new Error("Unable to find login submit button.");
+  }
 
   // Allow potential redirects or loading spinners to settle
   await page.waitForNavigation({ waitUntil: "networkidle2", timeout: 60000 }).catch(() => {

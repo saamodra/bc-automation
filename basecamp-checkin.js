@@ -286,13 +286,8 @@ async function submitAnswer(page) {
     }
   }
 
-  const selectors = [
-    "button[type='submit']",
-    "input[type='submit']",
-    "button.submit",
-    "button[type='button']",
-  ];
-  const textMatches = ["answer", "submit", "post", "save"];
+  const selectors = ["input[type='submit'][name='commit']"];
+  const textMatches = ["Post my answer"];
 
   const clickedFromSelector = await clickFirstAvailable(
     page,

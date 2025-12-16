@@ -4,3 +4,5 @@ logs
 chrome-home
 chrome-profile
 chrome-tmp
+credentials.json
+token.json

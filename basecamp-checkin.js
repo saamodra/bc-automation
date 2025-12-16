@@ -4,6 +4,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
 import puppeteer from "puppeteer";
+import { checkTodayOOO } from "./google-calendar-ooo.js";
 
 dotenv.config();
 
@@ -345,6 +346,12 @@ async function run() {
     await resetUserDataDir();
     logStream = fs.createWriteStream(LOG_FILE, { flags: "a" });
     log(`Logging to ${LOG_FILE}`);
+    const oooStatus = await checkTodayOOO();
+    if (oooStatus.isOOO) {
+      log(`Detected OOO event: ${oooStatus.reason}. Skipping Basecamp check-in.`);
+      return;
+    }
+    log("No OOO event found; proceeding with Basecamp check-in.");
 
     browser = await launchBrowser();
     page = await browser.newPage();

@@ -3,7 +3,7 @@ import { promises as fsPromises } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
-import puppeteer from "puppeteer";
+import puppeteer from "puppeteer-core";
 import { checkTodayOOO } from "./google-calendar-ooo.js";
 
 dotenv.config();
@@ -38,6 +38,14 @@ const config = {
   answer: process.env.BC_CHECKIN_ANSWER,
   headless: parseBoolean(process.env.BC_CHECKIN_HEADLESS, true),
   slowMo: Number.parseInt(process.env.BC_CHECKIN_SLOWMO ?? "0", 10),
+  chromePath: process.env.BC_CHROME_PATH || "/usr/bin/chromium",
+  waitUntil: process.env.BC_CHECKIN_WAIT_UNTIL || "domcontentloaded",
+  blockMedia: parseBoolean(process.env.BC_CHECKIN_BLOCK_MEDIA, true),
+  singleProcess: parseBoolean(process.env.BC_CHROME_SINGLE_PROCESS, false),
+  jsMemory: Number.parseInt(process.env.BC_CHROME_JS_MEM ?? "128", 10),
+  extraArgs: process.env.BC_CHROME_ARGS
+    ? process.env.BC_CHROME_ARGS.split(",").map((arg) => arg.trim()).filter(Boolean)
+    : [],
   userAgent:
     process.env.BC_CHECKIN_USER_AGENT ||
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
@@ -112,19 +120,46 @@ function validateConfig() {
   }
 }
 
+function buildChromeArgs() {
+  const args = [
+    "--no-sandbox",
+    "--disable-setuid-sandbox",
+    "--disable-blink-features=AutomationControlled",
+    "--disable-crash-reporter",
+    "--disable-crashpad",
+    "--disable-breakpad",
+    "--disable-dev-shm-usage",
+    "--disable-gpu",
+    "--disable-software-rasterizer",
+    "--disable-extensions",
+    "--disable-background-networking",
+    "--disable-sync",
+    "--disable-translate",
+    "--disable-default-apps",
+    "--metrics-recording-only",
+    "--no-first-run",
+    "--no-zygote",
+  ];
+
+  if (!Number.isNaN(config.jsMemory) && config.jsMemory > 0) {
+    args.push(`--js-flags=--max-old-space-size=${config.jsMemory}`);
+  }
+  if (config.singleProcess) {
+    args.push("--single-process");
+  }
+  if (config.extraArgs.length > 0) {
+    args.push(...config.extraArgs);
+  }
+  return args;
+}
+
 async function launchBrowser() {
   log("Launching browser...");
   const browser = await puppeteer.launch({
     headless: config.headless ? "new" : false,
     slowMo: Number.isNaN(config.slowMo) ? 0 : config.slowMo,
-    args: [
-      "--no-sandbox",
-      "--disable-setuid-sandbox",
-      "--disable-blink-features=AutomationControlled",
-      "--disable-crash-reporter",
-      "--disable-crashpad",
-      "--disable-breakpad",
-    ],
+    executablePath: config.chromePath,
+    args: buildChromeArgs(),
     defaultViewport: { width: 1280, height: 720 },
     userDataDir: USER_DATA_DIR,
     env: {
@@ -134,6 +169,18 @@ async function launchBrowser() {
     },
   });
   return browser;
+}
+
+async function configureRequestBlocking(page) {
+  if (!config.blockMedia) return;
+  await page.setRequestInterception(true);
+  page.on("request", (request) => {
+    const type = request.resourceType();
+    if (["image", "media", "font", "stylesheet"].includes(type)) {
+      return request.abort();
+    }
+    return request.continue();
+  });
 }
 
 async function clickFirstAvailable(page, selectors, label) {
@@ -225,9 +272,11 @@ async function login(page) {
   }
 
   // Allow potential redirects or loading spinners to settle
-  await page.waitForNavigation({ waitUntil: "networkidle2", timeout: 60000 }).catch(() => {
-    log("Login navigation did not trigger; continuing.");
-  });
+  await page
+    .waitForNavigation({ waitUntil: config.waitUntil, timeout: 60000 })
+    .catch(() => {
+      log("Login navigation did not trigger; continuing.");
+    });
   log("Authentication flow completed.");
 }
 
@@ -304,7 +353,7 @@ async function submitAnswer(page) {
   }
 
   await Promise.race([
-    page.waitForNavigation({ waitUntil: "networkidle2", timeout: 20000 }),
+    page.waitForNavigation({ waitUntil: config.waitUntil, timeout: 20000 }),
     sleep(3000),
   ]);
   log("Submission attempted; waiting for confirmation.");
@@ -355,13 +404,14 @@ async function run() {
 
     browser = await launchBrowser();
     page = await browser.newPage();
+    await configureRequestBlocking(page);
     await page.setUserAgent(config.userAgent);
 
     await login(page);
 
     log(`Opening check-in URL: ${config.checkinUrl}`);
     await page.goto(config.checkinUrl, {
-      waitUntil: "networkidle2",
+      waitUntil: config.waitUntil,
       timeout: 60000,
     });
 

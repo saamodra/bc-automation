@@ -155,20 +155,28 @@ function buildChromeArgs() {
 
 async function launchBrowser() {
   log("Launching browser...");
-  const browser = await puppeteer.launch({
-    headless: config.headless ? "new" : false,
-    slowMo: Number.isNaN(config.slowMo) ? 0 : config.slowMo,
-    executablePath: config.chromePath,
-    args: buildChromeArgs(),
-    defaultViewport: { width: 1280, height: 720 },
-    userDataDir: USER_DATA_DIR,
-    env: {
-      ...process.env,
-      HOME: CHROME_HOME,
-      TMPDIR: CHROME_TMP,
-    },
-  });
-  return browser;
+  try {
+    const browser = await puppeteer.launch({
+      headless: config.headless ? "new" : false,
+      slowMo: Number.isNaN(config.slowMo) ? 0 : config.slowMo,
+      executablePath: config.chromePath,
+      args: buildChromeArgs(),
+      defaultViewport: { width: 1280, height: 720 },
+      userDataDir: USER_DATA_DIR,
+      env: {
+        ...process.env,
+        HOME: CHROME_HOME,
+        TMPDIR: CHROME_TMP,
+      },
+    });
+    return browser;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    log(`Browser launch error: ${message}`);
+    log(`Chrome path: ${config.chromePath}`);
+    log(`Chrome args: ${buildChromeArgs().join(" ")}`);
+    throw err;
+  }
 }
 
 async function configureRequestBlocking(page) {

@@ -12,6 +12,9 @@ const SCOPES = ["https://www.googleapis.com/auth/calendar.readonly"];
 const CREDENTIALS_PATH = path.join(__dirname, "credentials.json");
 const TOKEN_PATH = path.join(__dirname, "token.json");
 const KEYWORDS = ["ooo", "out of office", "cuti", "off", "away", "stay at"];
+const DEFAULT_HOLIDAY_CALENDAR_IDS = [
+  "en.indonesian#holiday@group.v.calendar.google.com",
+];
 
 async function loadCredentials() {
   const content = await fsPromises.readFile(CREDENTIALS_PATH, "utf8");
@@ -79,12 +82,16 @@ function getTodayWindow() {
   return { timeMin: start.toISOString(), timeMax: end.toISOString() };
 }
 
-async function fetchTodaysEvents(auth) {
+async function fetchTodaysEvents(auth, calendarId = "primary") {
+  return fetchCalendarEvents(auth, calendarId);
+}
+
+async function fetchCalendarEvents(auth, calendarId) {
   const calendar = google.calendar({ version: "v3", auth });
   const { timeMin, timeMax } = getTodayWindow();
 
   const response = await calendar.events.list({
-    calendarId: "primary",
+    calendarId,
     timeMin,
     timeMax,
     singleEvents: true,
@@ -92,6 +99,25 @@ async function fetchTodaysEvents(auth) {
   });
 
   return response.data.items ?? [];
+}
+
+function detectHoliday(events) {
+  if (events.length === 0) return { isOOO: false, reason: null };
+  const title = (events[0].summary || "").trim();
+  return {
+    isOOO: true,
+    reason: title ? `Holiday: ${title}` : "Holiday",
+  };
+}
+
+function getHolidayCalendarIds() {
+  const raw = process.env.BC_HOLIDAY_CALENDAR_IDS;
+  if (raw === undefined) return DEFAULT_HOLIDAY_CALENDAR_IDS;
+  if (!raw.trim()) return [];
+  return raw
+    .split(",")
+    .map((calendarId) => calendarId.trim())
+    .filter(Boolean);
 }
 
 function detectOOO(events) {
@@ -131,7 +157,24 @@ export async function checkTodayOOO() {
   const auth = await authorize();
   console.log("Fetching today's events...");
   const events = await fetchTodaysEvents(auth);
-  return detectOOO(events);
+  const oooStatus = detectOOO(events);
+  if (oooStatus.isOOO) return oooStatus;
+
+  const holidayCalendarIds = getHolidayCalendarIds();
+  for (const calendarId of holidayCalendarIds) {
+    const holidayEvents = await fetchCalendarEvents(auth, calendarId).catch(
+      (err) => {
+        console.warn(
+          `Failed to fetch holiday calendar ${calendarId}: ${err.message}`,
+        );
+        return [];
+      },
+    );
+    const holidayStatus = detectHoliday(holidayEvents);
+    if (holidayStatus.isOOO) return holidayStatus;
+  }
+
+  return { isOOO: false, reason: null };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {

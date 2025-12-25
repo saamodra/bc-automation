@@ -18,6 +18,7 @@ Puppeteer script to post your daily Basecamp check-in answer (no API endpoint ex
 
 ## Google Calendar OOO gate
 - The check-in script will auto-skip when an OOO event is found on your primary Google Calendar for today. Keywords matched (case-insensitive): `OOO`, `Out of Office`, `Cuti`, `Off`, `Away`.
+- The check-in script also skips on public holidays by checking the Indonesia holiday calendar. Override with `BC_HOLIDAY_CALENDAR_IDS` (comma-separated). Set it to an empty string to disable holiday checks.
 - Run the checker directly with `npm run calendar:ooo` (or `pnpm run calendar:ooo`) to verify status.
 
 ### Obtaining Google API credentials (local OAuth)
